@@ -7,9 +7,10 @@ from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from mcp.server.auth.routes import create_auth_routes
+from mcp.server.auth.routes import build_metadata, cors_middleware, create_auth_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from pydantic import AnyHttpUrl, ValidationError
+from starlette.datastructures import URL
 
 from app.config import WebSettings
 from app.schemas import Login
@@ -102,13 +103,13 @@ def install_oauth(app: FastAPI, settings: WebSettings):
     async def metadata():
         return {
             "resource": provider.resource,
-            "authorization_servers": [provider.origin + "/"],
+            "authorization_servers": [provider.issuer],
             "scopes_supported": SCOPES,
             "bearer_methods_supported": ["header"],
         }
 
     @app.middleware("http")
-    async def validate_token_request(request: Request, call_next):
+    async def oauth_protocol(request: Request, call_next):
         # SDK 1.30 parses resource but does not compare it to this MCP server.
         if request.method == "POST" and request.url.path == "/token":
             if (
@@ -132,18 +133,44 @@ def install_oauth(app: FastAPI, settings: WebSettings):
                 )
             ):
                 return JSONResponse({"error": "invalid_request"}, 400)
-        return await call_next(request)
+        response = await call_next(request)
+        # RFC 9207 covers both SDK error redirects and our consent decisions.
+        # The internal redirect to the login form is not a client response.
+        if request.url.path in {
+            "/authorize",
+            "/oauth/consent",
+        } and response.status_code in {302, 303}:
+            location = URL(response.headers["location"])
+            query = parse_qs(location.query)
+            if "code" in query or "error" in query:
+                response.headers["location"] = str(
+                    location.include_query_params(iss=provider.issuer)
+                )
+        return response
 
     app.add_api_route(
         "/oauth/consent", consent, methods=["GET", "POST"], include_in_schema=False
     )
-    app.router.routes.extend(
-        create_auth_routes(
-            provider,
-            AnyHttpUrl(provider.origin),
-            client_registration_options=ClientRegistrationOptions(
-                enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES
-            ),
-            revocation_options=RevocationOptions(enabled=True),
-        )
+    registration = ClientRegistrationOptions(
+        enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES
     )
+    revocation = RevocationOptions(enabled=True)
+    issuer = AnyHttpUrl(provider.issuer)
+    # SDK 1.30's metadata model does not expose the RFC 9207 flag.
+    discovery = build_metadata(issuer, None, registration, revocation).model_dump(
+        mode="json", exclude_none=True
+    )
+    discovery["authorization_response_iss_parameter_supported"] = True
+
+    async def issuer_metadata(request: Request):
+        return JSONResponse(discovery)
+
+    for route in create_auth_routes(
+        provider,
+        issuer,
+        client_registration_options=registration,
+        revocation_options=revocation,
+    ):
+        if route.path == "/.well-known/oauth-authorization-server":
+            route.app = cors_middleware(issuer_metadata, ["GET", "OPTIONS"])
+        app.router.routes.append(route)

@@ -53,6 +53,8 @@ class TwiggyOAuth:
                 "OAUTH_ORIGIN must be an HTTPS origin or local development URL"
             )
         self.origin = str(origin).rstrip("/")
+        # Match the SDK's serialized issuer exactly, including the root slash.
+        self.issuer = str(origin)
         self.resource = self.origin + "/mcp"
         self.callbacks = set(settings.oauth_redirect_uris)
         if local and not self.callbacks:
