@@ -1,0 +1,94 @@
+.auth-page .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--orange);
+  width: fit-content;
+}
+.auth-page .brand svg {
+  display: block;
+}
+.auth-page h1 {
+  margin-top: 32px;
+}
+.profile-menu {
+  position: relative;
+  flex: none;
+}
+.profile-menu > button {
+  gap: 3px;
+  min-height: 44px;
+}
+.profile-menu span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: #ffeadb;
+  color: #ac3204;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 800;
+}
+.account-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 5;
+  width: min(285px, 90vw);
+  background: white;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid #eee4dc;
+  box-shadow: 0 14px 40px #46210921;
+  overflow-wrap: anywhere;
+}
+.account-popover p {
+  margin: 4px 0 14px;
+}
+.account-popover a,
+.account-popover button {
+  display: flex;
+  width: 100%;
+  font-size: 14px;
+  padding: 12px 0;
+  gap: 12px;
+  border-top: 1px solid #f1eae4;
+}
+.account-popover button {
+  color: #b33100;
+}
+@media (min-width: 761px) {
+  nav .mobile-account {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .mobile-account[data-active="current"] {
+    color: var(--orange);
+  }
+  nav {
+    gap: 6px;
+  }
+  .profile-menu span {
+    width: 34px;
+    height: 34px;
+  }
+  .location {
+    font-size: 12px;
+  }
+  .profile-menu > button svg {
+    display: none;
+  }
+  .bag {
+    padding: 9px;
+  }
+  .location svg {
+    flex: none;
+  }
+}
+@media (max-width: 360px) {
+  nav .location svg {
+    display: none;
+  }
+}

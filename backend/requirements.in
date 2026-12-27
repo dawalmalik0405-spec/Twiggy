@@ -1,0 +1,15 @@
+fastapi>=0.115,<1
+uvicorn[standard]
+pymongo>=4.13,<5
+pydantic[email]>=2.10,<3
+pydantic-settings
+pyjwt
+argon2-cffi
+httpx
+mcp[cli]>=1.30,<2
+python-dotenv>=1,<2
+langchain-core>=1.9.6,<2
+langchain-nvidia-ai-endpoints>=1.5,<2
+pytest
+pytest-asyncio
+ruff

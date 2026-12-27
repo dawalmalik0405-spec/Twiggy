@@ -1,0 +1,25 @@
+*.zip
+1797832421911-twiggy_genie_v1/
+.local/
+data/
+.env
+.env.local
+.env.*
+!.env.example
+node_modules/
+dist/
+.venv/
+*cache*/
+*.pyc
+test-results/
+playwright-report/
+*.log
+backend/evaluation/*/trace.json
+
+# Local project instructions, planning and walkthrough preparation
+/AGENTS.md
+/PROJECT_SPEC.md
+/PROGRESS.md
+/TASKS.md
+/TEST_PLAN.md
+/WALKTHROUGH.md

@@ -1,0 +1,53 @@
+.advanced {
+  margin-bottom: 24px;
+  border-radius: 16px;
+  background: #fff7ef;
+  padding: 15px 20px;
+}
+.advanced summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+}
+.advanced .pair,
+.advanced fieldset {
+  margin-top: 18px;
+}
+.advanced .pair label {
+  display: grid;
+  gap: 4px;
+}
+.advanced .pair :is(input, select) {
+  position: static;
+  opacity: 1;
+  width: 100%;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #d8cec7;
+  height: 42px;
+  padding: 6px 10px;
+}
+.menu .dish {
+  align-items: start;
+  flex-wrap: wrap;
+}
+.menu .dish > div:first-child {
+  flex: 1;
+  min-width: 150px;
+}
+.menu .dish img {
+  height: 76px;
+  width: 76px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.menu-footer {
+  position: sticky;
+  bottom: 8px;
+  margin-top: 20px;
+}
+@media (max-width: 760px) {
+  .menu-footer {
+    bottom: 70px;
+  }
+}
