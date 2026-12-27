@@ -27,7 +27,7 @@ from . import (
     restaurant_routes,
 )
 from .cart_schemas import CartWarning
-from .config import WebSettings
+from .config import ROOT, WebSettings
 from .database import connect
 from .order_schemas import Preview
 from .repositories.carts import Carts
@@ -46,6 +46,7 @@ from .services.orders import OrderService
 from .services.profile import ProfileService
 from .services.registration import RegistrationService
 from .services.restaurants import DishMissing, RestaurantMissing, RestaurantService
+from .website import install_website
 
 
 def error(status: int, code: str, message: str):
@@ -351,6 +352,7 @@ def create_app(settings: WebSettings) -> FastAPI:
 
     # Keep the original path for FastMCP. Only this endpoint uses MCP auth.
     app.router.routes.append(Route("/mcp", endpoint=BearerAuth(mcp_app)))
+    install_website(app, ROOT / "frontend" / "dist")
 
     return app
 

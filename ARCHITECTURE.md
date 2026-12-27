@@ -1,5 +1,14 @@
 # Twiggy
 
+## Single-service hosting
+
+The Vite production build calls /api on the current origin. FastAPI registers
+website routes after the API, SDK and MCP endpoints. Browser routes return
+the React entry point, /assets serves Vite bundles and root WebP paths serve
+food images. The backend remains usable without a frontend build.
+Production uses the Render HTTPS origin for OAuth and browser origin checks
+unless explicitly configured. Keep one worker while approval state is local.
+
 ## Delegated MCP access
 
 FastAPI hosts the MCP SDK OAuth handlers alongside the website APIs.

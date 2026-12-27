@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,7 @@ class DatabaseSettings(BaseSettings):
 
 
 class WebSettings(DatabaseSettings):
+    render_external_url: str | None = None
     oauth_origin: str = "http://localhost:8000"
     oauth_redirect_uris: list[str] = []
     enable_eval: bool = True
@@ -29,6 +30,17 @@ class WebSettings(DatabaseSettings):
     access_token_expire_minutes: int = Field(30, gt=0)
     refresh_token_expire_days: int = Field(14, gt=0)
     environment: Literal["development", "production", "test"] = "development"
+
+    @model_validator(mode="after")
+    def configure_public_origin(self):
+        if self.environment == "production":
+            if self.render_external_url and "oauth_origin" not in self.model_fields_set:
+                self.oauth_origin = self.render_external_url.rstrip("/")
+            if "allowed_origins" not in self.model_fields_set:
+                self.allowed_origins = [self.oauth_origin.rstrip("/")]
+            if "enable_eval" not in self.model_fields_set:
+                self.enable_eval = False
+        return self
 
 
 class Settings(WebSettings):

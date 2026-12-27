@@ -1,5 +1,9 @@
 # REST
 
+When the compiled website is present, GET / and browser deep links serve
+React. GET /register serves the account page and POST /register remains
+OAuth client registration. Unknown API paths retain JSON errors.
+
 ## MCP OAuth
 
 Unauthenticated /mcp returns 401 with a resource_metadata challenge.

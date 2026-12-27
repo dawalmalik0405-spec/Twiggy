@@ -1,13 +1,74 @@
 # Twiggy
 
+## Run the website and API together
+
+On Windows, after setting up the backend virtual environment and root
+`.env`, run `.\run.cmd` from the repository root. Open
+http://127.0.0.1:8000 after startup completes. The launcher builds React
+and starts FastAPI with local settings for this process only. Stop with
+Ctrl+C and rerun after frontend changes. Backend Python changes reload
+automatically. Stop any previous server on port 8000 before launching.
+
+Build React first, then start FastAPI from the backend directory. The
+backend looks for `frontend/dist/index.html` at startup. Without it, use
+the separate Vite development server. Leave `VITE_API_URL` unset for a
+same-origin build. A local override is compiled into the JavaScript.
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ../backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+For local testing, include `http://127.0.0.1:8000` in `ALLOWED_ORIGINS`
+before startup. Open that URL, then refresh a deep link such as /orders.
+To test with an isolated account and database instead, run
+`python tests/browser_registration.py --built` from backend after building.
+
+### Render settings for a single service
+
+Choose **Web Service** with the **Docker** runtime, leave Root Directory
+empty and use `./Dockerfile`. The first stage installs the frontend lockfile
+and builds React. The final stage runs FastAPI as an unprivileged user.
+Leave the Docker command override empty so the image can read Render's port.
+
+To check the image on a Docker host, run these commands at the repository
+root. Use a separate, untracked `.env.docker` containing runtime credentials
+for a seeded test database, with plain values and no shell quoting. The local
+overrides below enable HTTP only for this loopback test.
+
+```sh
+docker build -t twiggy .
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env.docker -e ENVIRONMENT=development -e ENABLE_EVAL=false -e OAUTH_ORIGIN=http://127.0.0.1:8000 -e ALLOWED_ORIGINS='["http://127.0.0.1:8000"]' twiggy
+```
+
+Stop any existing server on port 8000 first. Verify the sign-in screen at
+http://127.0.0.1:8000 and database readiness at /api/health/ready.
+
+Use the repository root as the Docker build context. The runtime needs
+`backend/app`, `backend/agent`, `backend/mcp_server` and the compiled
+`frontend/dist` in the same relative layout. Run one Uvicorn worker from
+backend on `0.0.0.0` and the platform's `PORT`. Set the health check to
+`/api/health/ready`. The database must already contain the seeded catalogue.
+
+Set `ENVIRONMENT=production`, `MONGODB_URI`, `MONGODB_DATABASE`,
+`MONGODB_PASSWORD` if stored separately, a fresh `JWT_SECRET` of at least 32
+characters and `NVIDIA_API_KEY` on the service. Keep credentials out of
+the image. On Render leave `OAUTH_ORIGIN` and `ALLOWED_ORIGINS` unset to
+use the generated `RENDER_EXTERNAL_URL`. For a custom domain, set
+`OAUTH_ORIGIN` to the public HTTPS origin. Explicit settings take precedence.
+Production defaults to disabling the evaluation endpoint. For judging,
+set `ENABLE_EVAL=true` and verify the token endpoint before submission.
+
 ## Connect an assistant with OAuth
 
 Use an existing Twiggy account. The assistant never needs your password or
 an evaluation token. Enter credentials only on the trusted Twiggy origin.
 
-1. Set `OAUTH_ORIGIN` to the backend origin without a path. For local
-   development use `http://localhost:8000`. For a public connector use
-   the deployed HTTPS origin and `ENVIRONMENT=production`.
+1. For local development use `OAUTH_ORIGIN=http://localhost:8000`.
+   For Render, follow the public origin settings above.
 2. Set `OAUTH_REDIRECT_URIS` to a JSON array containing the exact callback
    URLs displayed by the trusted client. No wildcards. Production requires
    HTTPS callbacks and has no default. Restart FastAPI after changing them.

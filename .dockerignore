@@ -1,0 +1,29 @@
+# Only send files needed for the build. Keep local data and Git history out.
+**
+
+!backend/requirements.txt
+!backend/app/**/*.py
+!backend/agent/**/*.py
+!backend/mcp_server/**/*.py
+
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/*.config.ts
+!frontend/src/**
+!frontend/public/**
+# The TypeScript build checks these files as well.
+!frontend/tests/**/*.ts
+!frontend/integration/**/*.ts
+
+# Exclude secrets and generated files even inside allowed directories.
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/node_modules
+**/__pycache__
+**/.venv
+**/dist
+**/test-results
