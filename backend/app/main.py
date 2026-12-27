@@ -105,13 +105,20 @@ def create_app(settings: WebSettings) -> FastAPI:
 
     @app.middleware("http")
     async def protect_credentials(request: Request, call_next):
-        if request.method == "POST" and request.url.path in {
-            "/api/auth/register",
-            "/api/auth/login",
-            "/api/eval/token",
-            "/oauth/consent",
-            "/register",
-        }:
+        if (request.method == "GET" and request.url.path == "/authorize") or (
+            request.method == "POST"
+            and request.url.path
+            in {
+                "/authorize",
+                "/token",
+                "/revoke",
+                "/api/auth/register",
+                "/api/auth/login",
+                "/api/eval/token",
+                "/oauth/consent",
+                "/register",
+            }
+        ):
             now = monotonic()
             for key in list(attempts):
                 if attempts[key][-1] <= now - 60:
@@ -121,7 +128,12 @@ def create_app(settings: WebSettings) -> FastAPI:
             ]
             while recent and recent[0] <= now - 60:
                 recent.popleft()
-            limit = 120 if request.url.path == "/api/eval/token" else 10
+            limit = (
+                120
+                if request.url.path
+                in {"/api/eval/token", "/authorize", "/token", "/revoke"}
+                else 10
+            )
             if len(recent) >= limit:
                 return error(
                     429, "RATE_LIMITED", "Please wait a minute before trying again."

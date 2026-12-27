@@ -23,7 +23,7 @@ from pydantic import AnyHttpUrl
 from app.config import WebSettings
 from app.services.auth import Unauthorized
 
-SCOPES = ["twiggy", "offline_access"]
+from .client_metadata import SCOPES, MetadataClients, web_location
 
 
 def digest(value: str):
@@ -72,6 +72,8 @@ class TwiggyOAuth:
             ):
                 raise ValueError("Unsafe OAuth callback")
         self.key = settings.jwt_secret.get_secret_value().encode()
+        self.metadata = MetadataClients(self.callbacks)
+        self.open_registration = settings.oauth_open_registration
 
     async def start(self, db, auth):
         self.auth = auth
@@ -87,8 +89,14 @@ class TwiggyOAuth:
         ).hex()
 
     async def register_client(self, client_info: OAuthClientInformationFull):
-        if not client_info.redirect_uris or any(
-            str(url) not in self.callbacks for url in client_info.redirect_uris
+        urls = [str(url) for url in client_info.redirect_uris or []]
+        unlisted = not set(urls) <= self.callbacks
+        if not 1 <= len(urls) <= 16 or (
+            unlisted
+            and not (
+                self.open_registration
+                and all(web_location(url, desktop=True) for url in urls)
+            )
         ):
             raise RegistrationError(
                 "invalid_redirect_uri", "Use a configured Twiggy callback."
@@ -105,6 +113,7 @@ class TwiggyOAuth:
             {
                 "_id": client_info.client_id,
                 "issuer": self.origin,
+                "unlisted": unlisted,
                 "data": client_info.model_dump(
                     mode="json", exclude={"client_secret", "jwks", "contacts"}
                 ),
@@ -112,8 +121,14 @@ class TwiggyOAuth:
         )
 
     async def get_client(self, client_id: str):
+        if client_id.startswith("https://"):
+            return await self.metadata.resolve(client_id)
         row = await self.clients.find_one({"_id": client_id, "issuer": self.origin})
-        if not row or not set(row["data"]["redirect_uris"]) <= self.callbacks:
+        if not row:
+            return None
+        if not set(row["data"]["redirect_uris"]) <= self.callbacks and not (
+            self.open_registration and row.get("unlisted")
+        ):
             return None
         client = OAuthClientInformationFull(**row["data"])
         if client.token_endpoint_auth_method != "none":
@@ -121,6 +136,12 @@ class TwiggyOAuth:
         return client
 
     async def authorize(self, client, params: AuthorizationParams):
+        if not params.redirect_uri_provided_explicitly or params.redirect_uri not in (
+            client.redirect_uris or []
+        ):
+            raise AuthorizeError(
+                "invalid_request", "Specify a registered redirect URI."
+            )
         if params.resource not in (None, self.resource) or not re.fullmatch(
             r"[A-Za-z0-9_-]{43}", params.code_challenge
         ):
@@ -152,9 +173,17 @@ class TwiggyOAuth:
             **fields,
         }
 
+    async def valid_callback(self, row):
+        if not row:
+            return False
+        client = await self.get_client(row["client_id"])
+        return client is not None and row["params"]["redirect_uri"] in {
+            str(uri) for uri in client.redirect_uris or []
+        }
+
     async def pending(self, flow):
         row = await self.grants.find_one(self.active("pending", _id=digest(flow)))
-        if row and row["params"]["redirect_uri"] in self.callbacks:
+        if await self.valid_callback(row):
             return row
         return None
 
@@ -162,7 +191,7 @@ class TwiggyOAuth:
         row = await self.grants.find_one_and_delete(
             self.active("pending", _id=digest(flow))
         )
-        if not row or row["params"]["redirect_uri"] not in self.callbacks:
+        if not await self.valid_callback(row):
             return None
         params = row["params"]
         redirect = params["redirect_uri"]
@@ -188,7 +217,9 @@ class TwiggyOAuth:
                 "code", _id=digest(authorization_code), client_id=client.client_id
             )
         )
-        if row:
+        if row and row["params"]["redirect_uri"] in {
+            str(uri) for uri in client.redirect_uris or []
+        }:
             return AuthorizationCode(
                 **{
                     **row["params"],
@@ -285,7 +316,10 @@ class TwiggyOAuth:
         if (
             grant
             and "twiggy" in grant.scopes
-            and await self.get_client(grant.client_id)
+            and (
+                grant.client_id.startswith("https://")
+                or await self.get_client(grant.client_id)
+            )
         ):
             user = await self.auth.users.by_id(ObjectId(grant.subject))
             if user:

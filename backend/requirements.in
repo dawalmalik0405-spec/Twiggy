@@ -6,6 +6,8 @@ pydantic-settings
 pyjwt
 argon2-cffi
 httpx
+aiohttp>=3.12,<4
+yarl>=1.20,<2
 mcp[cli]>=1.30,<2
 python-dotenv>=1,<2
 langchain-core>=1.9.6,<2

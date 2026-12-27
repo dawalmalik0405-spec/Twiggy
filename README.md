@@ -69,15 +69,38 @@ an evaluation token. Enter credentials only on the trusted Twiggy origin.
 
 1. For local development use `OAUTH_ORIGIN=http://localhost:8000`.
    For Render, follow the public origin settings above.
-2. Set `OAUTH_REDIRECT_URIS` to a JSON array containing the exact callback
-   URLs displayed by the trusted client. No wildcards. Production requires
-   HTTPS callbacks and has no default. Restart FastAPI after changing them.
+2. Choose a client mode below. Restart FastAPI after changing settings.
 3. In the client select Streamable HTTP, the same origin followed by
    `/mcp`, OAuth and automatic client registration. Remove manual Authorization
    headers. Use scope `twiggy` and add `offline_access` for refresh.
 4. Check the callback shown on Twiggy's login screen before approving.
    List the eight tools and try `view_cart`. Disconnect via a client
    that calls `/revoke`. Signing out of the website ends only that web session.
+
+### Client modes
+
+- **Client ID Metadata Documents (CIMD)** work automatically for public
+  clients with S256 PKCE and token authentication method `none`. Twiggy
+  accepts exact HTTPS callbacks on the metadata origin. Explicitly list
+  other trusted HTTPS callbacks in `OAUTH_REDIRECT_URIS`. Metadata must be
+  publicly reachable over IPv4 HTTPS on port 443, without redirects, a
+  query string or a fragment. Clients requiring private_key_jwt alone
+  are unsupported.
+- **Dynamic registration (DCR)** defaults to exact configured callbacks.
+  Set `OAUTH_REDIRECT_URIS` to a JSON array such as
+  `["https://chatgpt.com/connector_platform_oauth_redirect"]` for a client
+  showing that exact callback. Keep existing trusted entries in the array.
+- **Optional open DCR** uses `OAUTH_OPEN_REGISTRATION=true` for clients
+  without published metadata. This lets unverified apps register HTTPS
+  web callbacks or HTTP loopback callbacks on explicit ports above 1023.
+  A registered client still needs the account owner's login, consent and
+  PKCE. Check the displayed host before approving. Leave this setting off
+  to restrict DCR to configured clients. No wildcard callbacks.
+
+Verify that `/.well-known/oauth-authorization-server` advertises
+`client_id_metadata_document_supported` and
+`authorization_response_iss_parameter_supported`. Select public-client
+authentication for CIMD, or DCR for clients that support that flow.
 
 Local integration test from backend:
 

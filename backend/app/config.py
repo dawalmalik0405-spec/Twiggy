@@ -20,6 +20,7 @@ class WebSettings(DatabaseSettings):
     render_external_url: str | None = None
     oauth_origin: str = "http://localhost:8000"
     oauth_redirect_uris: list[str] = []
+    oauth_open_registration: bool = False
     enable_eval: bool = True
     order_simulation_speed: float = Field(1, gt=0, allow_inf_nan=False)
     travel_kmph: float = Field(25, gt=0, allow_inf_nan=False)

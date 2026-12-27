@@ -3,20 +3,21 @@
 import re
 from html import escape
 from secrets import compare_digest, token_urlsafe
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from mcp.server.auth.routes import build_metadata, cors_middleware, create_auth_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from pydantic import AnyHttpUrl, ValidationError
-from starlette.datastructures import URL
+from starlette.datastructures import URL, MutableHeaders
 
 from app.config import WebSettings
 from app.schemas import Login
 from app.services.auth import Unauthorized
 
-from .oauth import SCOPES, TwiggyOAuth
+from .client_metadata import SCOPES
+from .oauth import TwiggyOAuth
 
 COOKIE = "twiggy_consent"
 
@@ -58,6 +59,15 @@ async def consent(request: Request, flow: str):
 
     csrf = token_urlsafe(32)
     callback = escape(row["params"]["redirect_uri"])
+    host = escape(urlsplit(row["params"]["redirect_uri"]).netloc)
+    if row["client_id"].startswith("https://"):
+        identity = "Client metadata from " + escape(urlsplit(row["client_id"]).netloc)
+    elif row["params"]["redirect_uri"] in provider.callbacks:
+        identity = "Configured callback"
+    else:
+        identity = (
+            "Unverified application. Only approve if you initiated this connection."
+        )
     duration = "up to 14 days" if "offline_access" in row["scopes"] else "15 minutes"
     response = HTMLResponse(
         f"""<!doctype html><html lang="en"><meta charset="utf-8">
@@ -68,7 +78,7 @@ async def consent(request: Request, flow: str):
     input,button{{display:block;box-sizing:border-box;font:inherit;padding:.7rem;width:100%;border-radius:9px;border:1px solid #ccc;margin:.3rem 0 1rem}}
     button{{background:#ab3508;color:white;cursor:pointer;font-weight:bold}}button:last-child{{background:white;color:#333}}</style>
     <main><h1>Connect to Twiggy</h1>
-    <p>Check that you started this connection and trust the address below.</p><strong>{callback}</strong>
+    <p>{identity}</p><p>Send access to <strong>{host}</strong>?</p><small>{callback}</small>
     <p>For {duration}, this assistant can search food, view favourites, read and change your cart, preview, place, track and cancel orders on your account.</p>
     <p role="alert">{message}</p>
     <form method="post"><input type="hidden" name="csrf" value="{csrf}">
@@ -111,7 +121,7 @@ def install_oauth(app: FastAPI, settings: WebSettings):
     @app.middleware("http")
     async def oauth_protocol(request: Request, call_next):
         # SDK 1.30 parses resource but does not compare it to this MCP server.
-        if request.method == "POST" and request.url.path == "/token":
+        if request.method == "POST" and request.url.path in {"/token", "/revoke"}:
             if (
                 request.headers.get("content-type", "").split(";")[0]
                 != "application/x-www-form-urlencoded"
@@ -122,8 +132,13 @@ def install_oauth(app: FastAPI, settings: WebSettings):
                 body.extend(chunk)
                 if len(body) > 16384:
                     return JSONResponse({"error": "invalid_request"}, 413)
-            request._body = bytes(body)
             values = parse_qs(body.decode(errors="replace"), keep_blank_values=True)
+            # SDK 1.30 requires this field even for public-client revocation.
+            # Its authenticator still verifies credentials for confidential clients.
+            if request.url.path == "/revoke" and "client_secret" not in values:
+                body.extend(b"&client_secret=")
+                MutableHeaders(scope=request.scope)["content-length"] = str(len(body))
+            request._body = bytes(body)
             if values.get("resource", [provider.resource]) != [provider.resource]:
                 return JSONResponse({"error": "invalid_target"}, 400)
             if any(len(v) != 1 for v in values.values()) or (
@@ -161,6 +176,9 @@ def install_oauth(app: FastAPI, settings: WebSettings):
         mode="json", exclude_none=True
     )
     discovery["authorization_response_iss_parameter_supported"] = True
+    discovery["client_id_metadata_document_supported"] = True
+    discovery["token_endpoint_auth_methods_supported"].append("none")
+    discovery["revocation_endpoint_auth_methods_supported"].append("none")
 
     async def issuer_metadata(request: Request):
         return JSONResponse(discovery)

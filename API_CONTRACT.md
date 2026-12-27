@@ -6,6 +6,15 @@ OAuth client registration. Unknown API paths retain JSON errors.
 
 ## MCP OAuth
 
+An HTTPS client_id may identify a public client through its metadata
+document. The callback must match the document and the origin policy.
+POST /register accepts listed clients by default, with optional open DCR
+via OAUTH_OPEN_REGISTRATION. Public clients use S256 PKCE and no secret.
+
+Discovery advertises RFC 9207. Redirects to approved OAuth clients include
+the exact discovery issuer as `iss` on success, denial and authorization
+errors. Invalid redirect URIs receive a direct error without a redirect.
+
 Unauthenticated /mcp returns 401 with a resource_metadata challenge.
 GET /.well-known/oauth-protected-resource/mcp and
 GET /.well-known/oauth-authorization-server describe discovery.

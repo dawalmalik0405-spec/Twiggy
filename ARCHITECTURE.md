@@ -11,9 +11,19 @@ unless explicitly configured. Keep one worker while approval state is local.
 
 ## Delegated MCP access
 
+Twiggy uses the same canonical issuer, including its trailing slash, in
+both discovery documents and client redirects. The response middleware
+adds RFC 9207 issuer identification to SDK error redirects and consent
+results. It leaves the internal sign-in redirect unchanged.
+
 FastAPI hosts the MCP SDK OAuth handlers alongside the website APIs.
 The consent page reuses Argon2 verification without creating a web session.
-Only configured callbacks are eligible. MongoDB stores registered clients
+Public metadata clients use HTTPS documents with matching client IDs and
+same-origin or explicitly trusted callbacks. Fetches check the destination
+socket, prohibit redirects, and limit time, size and concurrency. Metadata
+is cached for at most five minutes. Dynamic registration requires configured
+callbacks unless the operator enables unverified clients. The consent screen
+shows the actual destination. MongoDB stores registered clients
 in oauth_clients and time-limited requests, codes and grants in oauth_grants.
 A conditional update consumes a code or rotates a refresh token once.
 Opaque credentials are looked up by digest. Each MCP request reloads the
