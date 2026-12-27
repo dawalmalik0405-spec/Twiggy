@@ -1,5 +1,88 @@
 # Twiggy
 
+## System architecture
+
+Twiggy runs as one FastAPI service on Render. The React website uses the
+commerce API directly. Genie and external assistants use the same eight
+MCP tools. Both paths reach the same Python services for cart and order checks.
+
+```mermaid
+flowchart TD
+    Web["React website and floating chat"]
+    Client["External MCP client"]
+    Judge["Hackathon evaluator"]
+
+    subgraph Render["Render · FastAPI service"]
+        REST["Commerce API · /api"]
+        Genie["Genie · /api/genie/chat"]
+        Auth["OAuth login and consent"]
+        Eval["POST /api/eval/token"]
+        MCP["Streamable HTTP · /mcp<br/>Bearer authentication and 8 tools"]
+        Commerce["Shared commerce services<br/>Search, cart, checkout and order tracking"]
+        Policy["Diet, allergen, budget and restaurant checks"]
+        Repo["Async PyMongo repositories"]
+    end
+
+    Web -->|Session JWT| REST
+    Web -->|Chat message| Genie
+    Genie -->|Streaming replies and tool calls| Web
+    Genie <-->|Request planning| Model["NVIDIA Nemotron"]
+    Genie -->|In-process MCP client| MCP
+    Client <-->|Sign in and grant access| Auth
+    Client -->|OAuth access token| MCP
+    Judge <-->|Test profile and token| Eval
+    Judge -->|Evaluation token| MCP
+    REST --> Commerce
+    MCP --> Commerce
+    Commerce --> Policy
+    Commerce --> Repo
+    Repo --> DB[("MongoDB Atlas")]
+    Genie -->|Conversation history| DB
+    Auth -->|Clients and grants| DB
+    Eval -->|Isolated user and session| DB
+```
+
+## How Genie confirms an order
+
+OAuth grants tool access. The customer approves each checkout separately.
+The preview binds the confirmation ID to the customer and cart snapshot.
+
+```mermaid
+sequenceDiagram
+    actor User as Customer
+    participant G as Genie
+    participant M as MCP tools
+    participant S as Order service
+    participant DB as MongoDB Atlas
+    User->>G: Order my cart
+    G->>M: preview_order
+    M->>S: Validate the cart and delivery address
+    S->>DB: Store confirmation digest, snapshot and expiry
+    S-->>M: Preview and confirmation ID
+    M-->>G: Return preview and ID
+    G-->>User: Show dishes, total and ETA
+    User->>G: Confirm
+    G->>M: place_order with confirmation ID
+    M->>S: Check owner, expiry and current cart
+    alt Invalid, expired or changed preview
+        S-->>M: Reject placement
+        M-->>G: Request a fresh preview
+    else Valid confirmation
+        opt Total above ₹2,000
+            S-->>M: Second approval required
+            M-->>G: Request another confirmation
+            G-->>User: Confirm the high-value total again
+            User->>G: Confirm again
+            G->>M: Submit second approval
+            M->>S: Revalidate checkout
+        end
+        S->>DB: Consume confirmation, create order and clear cart in one transaction
+        S-->>M: Order ID and status
+        M-->>G: Placement result
+        G-->>User: Show order and tracking
+    end
+```
+
 ## Single-service hosting
 
 The Vite production build calls /api on the current origin. FastAPI registers
@@ -219,14 +302,7 @@ to the fixed city centre in services/delivery.py. Travel minutes equal the ceili
 of Haversine kilometres times 60 divided by TRAVEL_KMPH (default 25).
 Listing ETA adds the shortest eligible preparation time. Rounding the displayed
 distance does not affect ETA. The cheapest match may have a different prep time.
-```mermaid
-flowchart LR
-React --> REST[FastAPI REST] --> Services
-Genie -. future client .-> MCP
-Assistants -. future .-> MCP
-MCP -. verified identity .-> Services
-Services --> Policy --> Repository --> MongoDB
-```
+
 A modular monolith keeps all financial and dietary decisions in Python. No payment is processed.
 
 ## Storage
