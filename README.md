@@ -1,5 +1,7 @@
 # Twiggy
 
+**Live MCP endpoint** — <https://twiggy-dhab.onrender.com/mcp>
+
 ## Run the website and API together
 
 On Windows, after setting up the backend virtual environment and root
